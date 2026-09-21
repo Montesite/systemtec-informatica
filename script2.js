@@ -95,7 +95,9 @@ const observer = new IntersectionObserver((entries) => {
 }, observerOptions);
 
 // Observar elementos da grid de produtos
+// (cards do carrossel de avaliações ficam de fora: eles já controlam a própria opacity/visibility via classe .ativo)
 document.querySelectorAll('.produto-card, .sobre-card, .depoimento-card').forEach(el => {
+  if (el.closest('.depoimentos-carrossel-track')) return;
   el.style.opacity = '0';
   el.style.transform = 'translateY(20px)';
   el.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
@@ -306,6 +308,177 @@ if (document.readyState === 'loading') {
 }
 
 // ===== FIM CARROSSEL =====
+
+// ===== CARROSSEL DE AVALIAÇÕES =====
+class DepoimentosCarrossel {
+  constructor() {
+    this.container = document.getElementById('depoimentosCarrossel');
+    this.track = document.getElementById('depoimentosTrack');
+    this.dotsContainer = document.getElementById('depoimentosDots');
+    this.modalOverlay = document.getElementById('depoimentoModalOverlay');
+    this.modalBody = document.getElementById('depoimentoModalBody');
+    this.modalClose = document.getElementById('depoimentoModalClose');
+    this.btnPrev = document.getElementById('depoimentosPrev');
+    this.btnNext = document.getElementById('depoimentosNext');
+
+    if (!this.container || !this.track || !this.dotsContainer) return;
+
+    this.slides = Array.from(this.track.querySelectorAll('.depoimento-card'));
+    this.total = this.slides.length;
+    if (!this.total) return;
+
+    this.atual = 0;
+    this.delay = 3000;
+    this.remaining = this.delay;
+    this.timerId = null;
+    this.inicioTick = null;
+    this.hovering = false;
+    this.modalAberto = false;
+
+    this.init();
+  }
+
+  init() {
+    this.renderDots();
+    this.mostrarSlide(0);
+    this.setupEventos();
+    this.iniciarTimer();
+  }
+
+  renderDots() {
+    this.slides.forEach((_, index) => {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'depoimentos-carrossel-dot';
+      dot.setAttribute('aria-label', `Ver avaliação ${index + 1}`);
+      dot.addEventListener('click', () => {
+        this.mostrarSlide(index);
+        this.resetarTimer();
+      });
+      this.dotsContainer.appendChild(dot);
+    });
+
+    this.dots = Array.from(this.dotsContainer.children);
+  }
+
+  mostrarSlide(index) {
+    this.atual = (index + this.total) % this.total;
+
+    this.slides.forEach(slide => slide.classList.remove('ativo'));
+    this.dots.forEach(dot => dot.classList.remove('ativo'));
+
+    this.slides[this.atual].classList.add('ativo');
+    this.dots[this.atual].classList.add('ativo');
+  }
+
+  proximo() {
+    this.mostrarSlide(this.atual + 1);
+  }
+
+  anterior() {
+    this.mostrarSlide(this.atual - 1);
+  }
+
+  iniciarTimer() {
+    if (this.timerId || this.hovering || this.modalAberto) return;
+
+    this.inicioTick = Date.now();
+    this.timerId = setTimeout(() => {
+      this.timerId = null;
+      this.proximo();
+      this.remaining = this.delay;
+      this.iniciarTimer();
+    }, this.remaining);
+  }
+
+  pausarTimer() {
+    if (this.timerId) {
+      clearTimeout(this.timerId);
+      this.timerId = null;
+      this.remaining -= (Date.now() - this.inicioTick);
+      if (this.remaining < 300) this.remaining = 300;
+    }
+  }
+
+  resetarTimer() {
+    this.pausarTimer();
+    this.remaining = this.delay;
+    this.iniciarTimer();
+  }
+
+  setupEventos() {
+    this.container.addEventListener('mouseenter', () => {
+      this.hovering = true;
+      this.pausarTimer();
+    });
+
+    this.container.addEventListener('mouseleave', () => {
+      this.hovering = false;
+      if (!this.modalAberto) this.iniciarTimer();
+    });
+
+    this.slides.forEach(slide => {
+      slide.addEventListener('click', () => this.abrirModal(slide));
+    });
+
+    if (this.btnPrev) {
+      this.btnPrev.addEventListener('click', () => {
+        this.anterior();
+        this.resetarTimer();
+      });
+    }
+
+    if (this.btnNext) {
+      this.btnNext.addEventListener('click', () => {
+        this.proximo();
+        this.resetarTimer();
+      });
+    }
+
+    if (this.modalClose) {
+      this.modalClose.addEventListener('click', () => this.fecharModal());
+    }
+
+    if (this.modalOverlay) {
+      this.modalOverlay.addEventListener('click', (e) => {
+        if (e.target === this.modalOverlay) this.fecharModal();
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.modalAberto) this.fecharModal();
+    });
+  }
+
+  abrirModal(slide) {
+    if (!this.modalOverlay || !this.modalBody) return;
+
+    this.modalBody.innerHTML = slide.innerHTML;
+    this.modalOverlay.classList.add('ativo');
+    document.body.style.overflow = 'hidden';
+    this.modalAberto = true;
+    this.pausarTimer();
+  }
+
+  fecharModal() {
+    if (!this.modalOverlay) return;
+
+    this.modalOverlay.classList.remove('ativo');
+    document.body.style.overflow = '';
+    this.modalAberto = false;
+    if (!this.hovering) this.iniciarTimer();
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => {
+    new DepoimentosCarrossel();
+  });
+} else {
+  new DepoimentosCarrossel();
+}
+
+// ===== FIM CARROSSEL DE AVALIAÇÕES =====
 
 // ===== TYPING EFFECT NO HERO =====
 function initTypingEffect() {
